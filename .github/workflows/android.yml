@@ -84,7 +84,8 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease
 
-      - name: Préparation des fichiers pour GitHub Pages
+      - name: Préparation des fichiers pour GitHub Pages et Release
+        id: release_prep
         run: |
           APP_VERSION=$(node -p "require('./package.json').version")
           APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
@@ -93,6 +94,12 @@ jobs:
           fi
           cp "$APK_PATH" ./app-release.apk
 
+          RELEASE_APK="Traceur-de-Route-v${APP_VERSION}-${{ github.run_number }}.apk"
+          cp "$APK_PATH" "./${RELEASE_APK}"
+
+          echo "version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "apk_file=${RELEASE_APK}" >> "$GITHUB_OUTPUT"
+
           cat <<EOF > version.json
           {
             "version": "$APP_VERSION",
@@ -100,6 +107,17 @@ jobs:
             "update_id": "$(date +%s)"
           }
           EOF
+
+      - name: Publication sur GitHub Release
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: v${{ steps.release_prep.outputs.version }}-${{ github.run_number }}
+          name: "Traceur de Route v${{ steps.release_prep.outputs.version }} (build ${{ github.run_number }})"
+          body: "APK Android généré automatiquement depuis le workflow Build Android APK (build #${{ github.run_number }})."
+          files: ${{ steps.release_prep.outputs.apk_file }}
+          make_latest: true
 
       - name: Publication sur GitHub Pages
         uses: peaceiris/actions-gh-pages@v3
