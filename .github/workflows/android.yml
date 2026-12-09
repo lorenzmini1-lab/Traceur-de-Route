@@ -31,6 +31,14 @@ jobs:
           npx cap init "Traceur de Route" "com.traceur.gps" --web-dir www
           npx cap add android
 
+      - name: Génération de l'icône Android depuis icon.png
+        run: |
+          if [ -f "icon.png" ]; then
+            mkdir -p assets
+            cp icon.png assets/icon.png
+            npx @capacitor/assets generate --android || true
+          fi
+
       - name: Décoder la clé de signature et configurer Gradle
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
