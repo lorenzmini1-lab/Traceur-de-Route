@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>Traceur GPS Pro v2.8.0</title>
+    <title>Traceur GPS Pro</title>
     
     <!-- PWA Metadata -->
     <link rel="manifest" href="manifest.json">
@@ -41,7 +41,7 @@
 </head>
 <body>
     <div class="app-container">
-        <div class="header-info">TRACEUR DE ROUTE - BUS v2.8.0</div>
+        <div class="header-info">TRACEUR DE ROUTE - BUS</div>
         
         <div class="dashboard">
             <div class="dash-item"><span id="valSpeed" class="dash-value">0 km/h</span><span class="dash-label">Vitesse</span></div>
@@ -55,7 +55,7 @@
             <button id="btnAddStop" class="btn-stop-btn" onclick="addBusStop()">➕ Arrêt</button>
             <button id="btnExport" class="btn-export" onclick="exportGPX()">Export</button>
         </div>
-        <div id="status">Prêt (v2.8.0)</div>
+        <div id="status">Prêt</div>
         <div id="map"></div>
         
         <button id="btnRecenter" onclick="recenterMap()">🎯 Recentrer</button>
@@ -64,26 +64,38 @@
     <script src="capacitor.js"></script>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script>
-        const CURRENT_VERSION = "2.8.0";
         const VERSION_URL = "https://lorenzmini1-lab.github.io/Traceur-de-Route/version.json";
+        const STORAGE_UPDATE_KEY = "traceur_last_update_id";
         let majPopupAffichee = false;
         let rechargementEnCours = false;
 
-        function demanderRechargementMiseAJour(workerEnAttente) {
+        function rechargerApplicationProprement(workerEnAttente) {
+            rechargementEnCours = true;
+            document.getElementById('status').innerText = "🔄 Rechargement en cours...";
+            if (workerEnAttente) {
+                workerEnAttente.postMessage({ type: 'SKIP_WAITING' });
+                setTimeout(() => {
+                    window.location.reload();
+                }, 1000);
+            } else {
+                const url = new URL(window.location.href);
+                url.searchParams.set('maj', Date.now());
+                window.location.replace(url.toString());
+            }
+        }
+
+        function demanderRechargementMiseAJour(workerEnAttente, nouvelUpdateId) {
             if (majPopupAffichee) return;
             majPopupAffichee = true;
 
-            document.getElementById('status').innerText = "🔄 Nouvelle version disponible";
+            document.getElementById('status').innerText = "🔄 Nouvelle mise à jour disponible";
             const valider = confirm("Une nouvelle mise à jour est disponible.\nVoulez-vous recharger l'application maintenant ?");
 
             if (valider) {
-                rechargementEnCours = true;
-                document.getElementById('status').innerText = "🔄 Rechargement en cours...";
-                if (workerEnAttente) {
-                    workerEnAttente.postMessage({ type: 'SKIP_WAITING' });
-                } else {
-                    window.location.reload();
+                if (nouvelUpdateId) {
+                    localStorage.setItem(STORAGE_UPDATE_KEY, String(nouvelUpdateId));
                 }
+                rechargerApplicationProprement(workerEnAttente);
             } else {
                 majPopupAffichee = false;
                 document.getElementById('status').innerText = "ℹ️ Mise à jour reportée";
@@ -101,7 +113,7 @@
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register('sw.js').then((reg) => {
                     if (reg.waiting && navigator.serviceWorker.controller) {
-                        demanderRechargementMiseAJour(reg.waiting);
+                        demanderRechargementMiseAJour(reg.waiting, null);
                     }
 
                     reg.update();
@@ -111,7 +123,7 @@
                         if (installingWorker) {
                             installingWorker.onstatechange = () => {
                                 if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                                    demanderRechargementMiseAJour(reg.waiting || installingWorker);
+                                    demanderRechargementMiseAJour(reg.waiting || installingWorker, null);
                                 }
                             };
                         }
@@ -129,18 +141,30 @@
                 if (!response.ok) return;
                 const data = await response.json();
 
-                if (data.version && data.version !== CURRENT_VERSION && !majPopupAffichee) {
-                    const estNatifs = Boolean(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+                const distantId = String(data.update_id || data.version || "");
+                if (!distantId) return;
 
-                    if (estNatifs && data.url) {
+                const localId = localStorage.getItem(STORAGE_UPDATE_KEY);
+
+                // Première ouverture : on mémorise l'identifiant actuel sans déclencher de pop-up
+                if (!localId) {
+                    localStorage.setItem(STORAGE_UPDATE_KEY, distantId);
+                    return;
+                }
+
+                if (distantId !== localId && !majPopupAffichee) {
+                    const estNatif = Boolean(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+
+                    if (estNatif && data.url) {
                         majPopupAffichee = true;
-                        const conf = confirm(`Une nouvelle version (${data.version}) est disponible !\nVoulez-vous télécharger l'APK ?`);
+                        const conf = confirm("Une nouvelle mise à jour est disponible !\nVoulez-vous télécharger la nouvelle version ?");
                         if (conf) {
+                            localStorage.setItem(STORAGE_UPDATE_KEY, distantId);
                             window.open(data.url, '_system');
                         }
                         majPopupAffichee = false;
                     } else {
-                        demanderRechargementMiseAJour(null);
+                        demanderRechargementMiseAJour(null, distantId);
                     }
                 }
             } catch (err) {
@@ -149,6 +173,12 @@
         }
 
         window.addEventListener('DOMContentLoaded', () => {
+            // Nettoie le paramètre temporaire ?maj=... de l'URL après rechargement
+            const url = new URL(window.location.href);
+            if (url.searchParams.has('maj')) {
+                url.searchParams.delete('maj');
+                window.history.replaceState({}, document.title, url.toString());
+            }
             verifierMiseAJour();
         });
 
