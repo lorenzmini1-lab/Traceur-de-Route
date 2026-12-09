@@ -22,13 +22,13 @@ jobs:
       - name: Nettoyage et Installation des dépendances
         run: |
           mkdir -p www
-          rm -rf node_modules package-lock.json android
+          rm -rf node_modules package-lock.json android capacitor.config.json
           npm cache clean --force
           npm install --force
 
       - name: Initialisation Capacitor
         run: |
-          npx cap init "Traceur de Route" "com.traceur.gps" --web-dir www --overwrite
+          npx cap init "Traceur de Route" "com.traceur.gps" --web-dir www
           npx cap add android
 
       - name: Configuration de la Version & Permissions
