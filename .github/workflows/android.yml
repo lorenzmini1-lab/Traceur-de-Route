@@ -31,6 +31,34 @@ jobs:
           npx cap init "Traceur de Route" "com.traceur.gps" --web-dir www
           npx cap add android
 
+      - name: Décoder la clé de signature et configurer Gradle
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          mkdir -p android/app
+          echo "$SIGNING_KEY" | base64 -d > android/app/signing-key.jks
+
+          GRADLE="android/app/build.gradle"
+          cat <<EOF >> "$GRADLE"
+
+          android {
+              signingConfigs {
+                  release {
+                      storeFile file("signing-key.jks")
+                      storePassword "$KEYSTORE_PASSWORD"
+                      keyAlias "TON_ALIAS"
+                      keyPassword "$KEYSTORE_PASSWORD"
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                  }
+              }
+          }
+          EOF
+
       - name: Configuration de la Version & Permissions
         run: |
           APP_VERSION=$(node -p "require('./package.json').version")
@@ -54,12 +82,16 @@ jobs:
           npx cap sync android
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease
 
       - name: Préparation des fichiers pour GitHub Pages
         run: |
           APP_VERSION=$(node -p "require('./package.json').version")
-          cp android/app/build/outputs/apk/debug/app-debug.apk ./app-release.apk
+          APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            APK_PATH="android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          fi
+          cp "$APK_PATH" ./app-release.apk
 
           cat <<EOF > version.json
           {
