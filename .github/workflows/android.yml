@@ -1,4 +1,4 @@
-name: Build Android APK (v2.8.0)
+name: Build Android APK
 
 on:
   push:
@@ -28,19 +28,20 @@ jobs:
 
       - name: Initialisation Capacitor
         run: |
-          npx cap init "Traceur de Route" "com.traceur.gps" --web-dir www
+          npx cap init "Traceur de Route" "com.traceur.gps" --web-dir www --overwrite
           npx cap add android
 
       - name: Configuration de la Version & Permissions
         run: |
+          APP_VERSION=$(node -p "require('./package.json').version")
           GRADLE="android/app/build.gradle"
-          sed -i 's/versionCode [0-9]*/versionCode 30/' $GRADLE
-          sed -i 's/versionName "[^"]*"/versionName "2.8.0"/' $GRADLE
-          
+          sed -i 's/versionCode [0-9]*/versionCode 30/' "$GRADLE"
+          sed -i "s/versionName \"[^\"]*\"/versionName \"$APP_VERSION\"/" "$GRADLE"
+
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          sed -i '/<\/manifest>/i \    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />' $MANIFEST
-          sed -i '/<\/manifest>/i \    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />' $MANIFEST
-          sed -i '/<\/manifest>/i \    <uses-permission android:name="android.permission.WAKE_LOCK" />' $MANIFEST
+          sed -i '/<\/manifest>/i \    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />' "$MANIFEST"
+          sed -i '/<\/manifest>/i \    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />' "$MANIFEST"
+          sed -i '/<\/manifest>/i \    <uses-permission android:name="android.permission.WAKE_LOCK" />' "$MANIFEST"
 
       - name: Installation Java
         uses: actions/setup-java@v4
@@ -55,15 +56,18 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Déploiement vers GitHub Pages
+      - name: Préparation des fichiers pour GitHub Pages
         run: |
+          APP_VERSION=$(node -p "require('./package.json').version")
           cp android/app/build/outputs/apk/debug/app-debug.apk ./app-release.apk
-          
-          echo "{" > version.json
-          echo "  \"version\": \"2.8.0\"," >> version.json
-          echo "  \"url\": \"https://lorenzmini1-lab.github.io/Traceur-de-Route/app-release.apk\"," >> version.json
-          echo "  \"update_id\": \"$(date +%s)\"" >> version.json
-          echo "}" >> version.json
+
+          cat <<EOF > version.json
+          {
+            "version": "$APP_VERSION",
+            "url": "https://lorenzmini1-lab.github.io/Traceur-de-Route/app-release.apk",
+            "update_id": "$(date +%s)"
+          }
+          EOF
 
       - name: Publication sur GitHub Pages
         uses: peaceiris/actions-gh-pages@v3
