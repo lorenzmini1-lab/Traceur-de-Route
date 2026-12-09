@@ -13,11 +13,28 @@ jobs:
     steps:
       - name: Checkout du code
         uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Configuration Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '20'
+
+      - name: Incrémentation automatique de la version dans package.json
+        run: |
+          npm version patch --no-git-tag-version
+          NEW_VERSION=$(node -p "require('./package.json').version")
+          echo "Nouvelle version : $NEW_VERSION"
+
+          if ! git diff --quiet package.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add package.json
+            git commit -m "chore: bump version to v${NEW_VERSION} [skip ci]"
+            git push origin HEAD:main
+          fi
 
       - name: Nettoyage et Installation des dépendances
         run: |
@@ -70,8 +87,9 @@ jobs:
       - name: Configuration de la Version & Permissions
         run: |
           APP_VERSION=$(node -p "require('./package.json').version")
+          VERSION_CODE="${{ github.run_number }}"
           GRADLE="android/app/build.gradle"
-          sed -i 's/versionCode [0-9]*/versionCode 30/' "$GRADLE"
+          sed -i "s/versionCode [0-9]*/versionCode ${VERSION_CODE}/" "$GRADLE"
           sed -i "s/versionName \"[^\"]*\"/versionName \"$APP_VERSION\"/" "$GRADLE"
 
           MANIFEST="android/app/src/main/AndroidManifest.xml"
@@ -117,15 +135,31 @@ jobs:
           EOF
 
       - name: Publication sur GitHub Release
+        id: create_release
         uses: softprops/action-gh-release@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tag_name: v${{ steps.release_prep.outputs.version }}-${{ github.run_number }}
-          name: "Traceur de Route v${{ steps.release_prep.outputs.version }} (build ${{ github.run_number }})"
-          body: "APK Android généré automatiquement depuis le workflow Build Android APK (build #${{ github.run_number }})."
+          name: "Traceur de Route v${{ steps.release_prep.outputs.version }} (build #${{ github.run_number }})"
+          body: |
+            Version : **v${{ steps.release_prep.outputs.version }}** (build #${{ github.run_number }})
+
+            APK Android généré automatiquement depuis le workflow Build Android APK.
           files: ${{ steps.release_prep.outputs.apk_file }}
           make_latest: true
+
+      - name: Suppression des anciennes releases et tags
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CURRENT_TAG: v${{ steps.release_prep.outputs.version }}-${{ github.run_number }}
+        run: |
+          for tag in $(gh release list --limit 100 --json tagName -q '.[].tagName'); do
+            if [ "$tag" != "$CURRENT_TAG" ]; then
+              echo "Suppression de la release et du tag : $tag"
+              gh release delete "$tag" --yes --cleanup-tag || true
+            fi
+          done
 
       - name: Publication sur GitHub Pages
         uses: peaceiris/actions-gh-pages@v3
