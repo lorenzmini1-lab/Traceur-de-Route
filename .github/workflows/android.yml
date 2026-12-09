@@ -47,7 +47,7 @@ jobs:
                   release {
                       storeFile file("signing-key.jks")
                       storePassword "$KEYSTORE_PASSWORD"
-                      keyAlias "TON_ALIAS"
+                      keyAlias "androidkey"
                       keyPassword "$KEYSTORE_PASSWORD"
                   }
               }
