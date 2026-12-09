@@ -1,22 +1,23 @@
-      - name: Préparation des fichiers pour GitHub Pages et Release
-        id: release_prep
-        run: |
-          APP_VERSION=$(node -p "require('./package.json').version")
-          APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
-          if [ ! -f "$APK_PATH" ]; then
-            APK_PATH="android/app/build/outputs/apk/release/app-release-unsigned.apk"
-          fi
+- name: Préparation des fichiers pour GitHub Pages et Release
+  id: release_prep
+  run: |
+    APP_VERSION=$(node -p "require('./package.json').version")
+    APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
+    if [ ! -f "$APK_PATH" ]; then
+      APK_PATH="android/app/build/outputs/apk/release/app-release-unsigned.apk"
+    fi
+    cp "$APK_PATH" ./app-release.apk
 
-          RELEASE_APK="Traceur-de-Route-v${APP_VERSION}-${{ github.run_number }}.apk"
-          cp "$APK_PATH" "./${RELEASE_APK}"
+    RELEASE_APK="Traceur-de-Route-v${APP_VERSION}-${{ github.run_number }}.apk"
+    cp "$APK_PATH" "./${RELEASE_APK}"
 
-          echo "version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
-          echo "apk_file=${RELEASE_APK}" >> "$GITHUB_OUTPUT"
+    echo "version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
+    echo "apk_file=${RELEASE_APK}" >> "$GITHUB_OUTPUT"
 
-          cat <<EOF > version.json
-          {
-            "version": "$APP_VERSION",
-            "url": "https://lorenzmini1-lab.github.io/Traceur-de-Route/${RELEASE_APK}",
-            "update_id": "$(date +%s)"
-          }
-          EOF
+    cat <<EOF > version.json
+    {
+      "version": "$APP_VERSION",
+      "url": "https://lorenzmini1-lab.github.io/Traceur-de-Route/app-release.apk",
+      "update_id": "$(date +%s)"
+    }
+    EOF
